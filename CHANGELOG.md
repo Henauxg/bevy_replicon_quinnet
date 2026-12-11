@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- Fix: messages on reliable channels were dropped silently when more than 150 were sent in one frame ([#12](https://github.com/Henauxg/bevy_replicon_quinnet/issues/12)). Needs `bevy_quinnet` 0.23.1
+- A message that can't be queued on a reliable channel now disconnects the client with an error log, instead of being dropped
+
 ## Version 0.22.0 (2026-11-17)
 
 - Update `bevy_quinnet` dependency from 0.22 to 0.23

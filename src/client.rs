@@ -1,6 +1,7 @@
 use bevy::{
     app::{App, Plugin, PostUpdate, PreUpdate},
     ecs::schedule::IntoScheduleConfigs,
+    log::error,
     prelude::{Local, Res, ResMut},
     state::state::NextState,
     time::Time,
@@ -11,7 +12,7 @@ use bevy_quinnet::{
 };
 use bevy_replicon::{
     client::ClientSystems,
-    prelude::{ClientMessages, ClientState, ClientStats},
+    prelude::{Channel, ClientMessages, ClientState, ClientStats, RepliconChannels},
 };
 
 use crate::BYTES_PER_SEC_PERIOD;
@@ -103,11 +104,29 @@ fn receive_packets(
     }
 }
 
-fn send_packets(mut quinnet_client: ResMut<QuinnetClient>, mut messages: ResMut<ClientMessages>) {
+fn send_packets(
+    mut quinnet_client: ResMut<QuinnetClient>,
+    mut messages: ResMut<ClientMessages>,
+    channels: Res<RepliconChannels>,
+) {
     let Some(connection) = quinnet_client.get_connection_mut() else {
         return;
     };
     for (channel_id, message) in messages.drain_sent() {
-        connection.try_send_payload_on(channel_id as u8, message);
+        let Err(err) = connection.send_payload_on(channel_id as u8, message) else {
+            continue;
+        };
+        match channels.client_channels()[channel_id] {
+            Channel::Unreliable => {
+                error!("failed to send a message on unreliable channel {channel_id}: {err}")
+            }
+            Channel::Ordered | Channel::Unordered => {
+                error!(
+                    "disconnecting, failed to send a message on reliable channel {channel_id}: {err}"
+                );
+                connection.try_disconnect();
+                break;
+            }
+        }
     }
 }
