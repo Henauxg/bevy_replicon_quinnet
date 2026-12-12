@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## Version 0.22.1 (2026-12-12)
 
 - Update `bevy_quinnet` dependency from 0.23.0 to 0.23.1
 - Fix: messages on reliable channels were dropped silently when more than 150 were sent in one frame ([#12](https://github.com/Henauxg/bevy_replicon_quinnet/issues/12))
