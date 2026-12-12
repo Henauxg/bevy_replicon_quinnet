@@ -237,6 +237,99 @@ fn client_event() {
     assert_eq!(messages.len(), 1);
 }
 
+#[test]
+fn many_server_messages_in_one_frame() {
+    const MESSAGES: u32 = 300;
+    let port = 6005; // TODO Use port 0 and retrieve the port used by the server.
+    let mut server_app = App::new();
+    let mut client_app = App::new();
+    for app in [&mut server_app, &mut client_app] {
+        app.add_plugins((
+            MinimalPlugins,
+            StatesPlugin,
+            RepliconPlugins.set(ServerPlugin::new(PostUpdate)),
+            RepliconQuinnetPlugins,
+        ))
+        .add_server_message::<Numbered>(Channel::Ordered)
+        .finish();
+    }
+    client_app
+        .init_resource::<ReceivedNumbers>()
+        .add_systems(Update, receive_numbers);
+
+    setup(&mut server_app, &mut client_app, port);
+    wait_for_authorization(&mut server_app, &mut client_app);
+
+    for i in 0..MESSAGES {
+        server_app.world_mut().write_message(ToClients {
+            targets: SendTargets::All,
+            message: Numbered(i),
+        });
+    }
+    server_app.update();
+
+    let start = Instant::now();
+    while client_app.world().resource::<ReceivedNumbers>().0.len() < MESSAGES as usize {
+        assert!(
+            start.elapsed() < WAIT_TIMEOUT,
+            "timed out waiting for the messages"
+        );
+        sleep(Duration::from_secs_f32(0.05));
+        client_app.update();
+    }
+    assert_eq!(
+        client_app.world().resource::<ReceivedNumbers>().0,
+        (0..MESSAGES).collect::<Vec<_>>()
+    );
+}
+
+#[test]
+fn full_reliable_channel_disconnects_client() {
+    let port = 6006; // TODO Use port 0 and retrieve the port used by the server.
+    let mut server_app = App::new();
+    let mut client_app = App::new();
+    for app in [&mut server_app, &mut client_app] {
+        app.add_plugins((
+            MinimalPlugins,
+            StatesPlugin,
+            RepliconPlugins.set(ServerPlugin::new(PostUpdate)),
+            RepliconQuinnetPlugins,
+        ))
+        .add_server_message::<Large>(Channel::Ordered)
+        .finish();
+    }
+
+    setup(&mut server_app, &mut client_app, port);
+    wait_for_authorization(&mut server_app, &mut client_app);
+
+    // 32 MiB in one frame, over the send queue limit of a channel.
+    for _ in 0..8 {
+        server_app.world_mut().write_message(ToClients {
+            targets: SendTargets::All,
+            message: Large(vec![0; 4 * 1024 * 1024]),
+        });
+    }
+    server_app.update();
+
+    let mut clients = server_app.world_mut().query::<&ConnectedClient>();
+    assert_eq!(clients.iter(server_app.world()).len(), 0);
+
+    let start = Instant::now();
+    while client_app
+        .world()
+        .resource::<QuinnetClient>()
+        .is_connected()
+    {
+        assert!(
+            start.elapsed() < WAIT_TIMEOUT,
+            "timed out waiting for the client to be disconnected"
+        );
+        sleep(Duration::from_secs_f32(0.05));
+        server_app.update();
+        client_app.update();
+    }
+}
+
 fn setup(
     server_app: &mut App,
     client_app: &mut App,
@@ -389,3 +482,33 @@ fn server_wait_for_disconnect(server_app: &mut App) {
 
 #[derive(Deserialize, Message, Serialize)]
 struct Test;
+
+fn wait_for_authorization(server_app: &mut App, client_app: &mut App) {
+    let start = Instant::now();
+    loop {
+        assert!(
+            start.elapsed() < WAIT_TIMEOUT,
+            "timed out waiting for the client to be authorized"
+        );
+        let mut clients = server_app.world_mut().query::<&AuthorizedClient>();
+        if clients.iter(server_app.world()).len() == 1 {
+            break;
+        }
+        sleep(Duration::from_secs_f32(0.05));
+        client_app.update();
+        server_app.update();
+    }
+}
+
+#[derive(Deserialize, Message, Serialize)]
+struct Numbered(u32);
+
+#[derive(Resource, Default)]
+struct ReceivedNumbers(Vec<u32>);
+
+fn receive_numbers(mut messages: MessageReader<Numbered>, mut received: ResMut<ReceivedNumbers>) {
+    received.0.extend(messages.read().map(|message| message.0));
+}
+
+#[derive(Deserialize, Message, Serialize)]
+struct Large(Vec<u8>);

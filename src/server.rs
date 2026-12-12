@@ -8,7 +8,7 @@ use bevy::{
         schedule::IntoScheduleConfigs,
         system::{Commands, Query},
     },
-    log::debug,
+    log::{debug, error},
     prelude::{Local, Res, ResMut},
     state::state::NextState,
     time::Time,
@@ -19,7 +19,8 @@ use bevy_quinnet::{
 };
 use bevy_replicon::{
     prelude::{
-        ConnectedClient, ConnectedClientStats, DisconnectRequest, ServerMessages, ServerState,
+        Channel, ConnectedClient, ConnectedClientStats, DisconnectRequest, RepliconChannels,
+        ServerMessages, ServerState,
     },
     server::ServerSystems,
     shared::backend::connected_client::{NetworkId, NetworkIdMap},
@@ -148,18 +149,39 @@ fn receive_packets(
 }
 
 fn send_packets(
+    mut commands: Commands,
     mut quinnet_server: ResMut<QuinnetServer>,
     mut messages: ResMut<ServerMessages>,
+    channels: Res<RepliconChannels>,
     clients: Query<&NetworkId>,
 ) {
     let Some(endpoint) = quinnet_server.get_endpoint_mut() else {
         return;
     };
+    let mut disconnected_clients = Vec::new();
     for (client_entity, channel_id, message) in messages.drain_sent() {
+        // Its next messages would arrive after a gap.
+        if disconnected_clients.contains(&client_entity) {
+            continue;
+        }
         let network_id = clients
             .get(client_entity)
             .expect("messages should be sent only to connected clients");
-        endpoint.try_send_payload_on(network_id.get(), channel_id as u8, message);
+        let Err(err) = endpoint.send_payload_on(network_id.get(), channel_id as u8, message) else {
+            continue;
+        };
+        match channels.server_channels()[channel_id] {
+            Channel::Unreliable => error!(
+                "failed to send a message to client `{client_entity}` on unreliable channel {channel_id}: {err}"
+            ),
+            Channel::Ordered | Channel::Unordered => {
+                error!(
+                    "disconnecting client `{client_entity}`, failed to send a message on reliable channel {channel_id}: {err}"
+                );
+                commands.entity(client_entity).despawn();
+                disconnected_clients.push(client_entity);
+            }
+        }
     }
 }
 
