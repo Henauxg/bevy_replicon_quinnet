@@ -13,7 +13,7 @@ check:
     @echo "==> fmt"
     cargo fmt --all -- --check
     @echo "==> clippy"
-    cargo clippy --all-features --locked -- -D warnings
+    cargo clippy --all-targets --all-features --locked -- -D warnings
     @echo "==> check"
     cargo check --all-features --locked
     @echo "==> test"

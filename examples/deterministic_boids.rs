@@ -123,7 +123,7 @@ fn setup(
                 .unwrap();
 
             commands.spawn((
-                Text(format!("Client")),
+                Text::new("Client"),
                 TextFont {
                     font_size: FontSize::Px(30.0),
                     ..default()
