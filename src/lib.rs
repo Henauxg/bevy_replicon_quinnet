@@ -48,12 +48,18 @@ pub trait ChannelsConfigurationExt {
     fn server_configs(&self) -> SendChannelsConfiguration;
 
     /// Same as [ChannelsConfigurationExt::server_configs] with custom configuration of `max_reliable_payload_size` used to configure Quinnet's [ChannelConfig]
+    ///
+    /// To send payloads above the default size, also raise [`RecvChannelsConfiguration::max_frame_size`](bevy_quinnet::shared::peer_connection::RecvChannelsConfiguration::max_frame_size) on the clients.
+    /// Otherwise the clients close the connection when they receive a larger payload.
     fn server_configs_custom(&self, max_reliable_payload_size: usize) -> SendChannelsConfiguration;
 
     /// Same as [`ChannelsConfigurationExt::server_configs`], but for clients.
     fn client_configs(&self) -> SendChannelsConfiguration;
 
     /// Same as [ChannelsConfigurationExt::client_configs] with custom configuration of `max_reliable_payload_size` used to configure Quinnet's [ChannelConfig]
+    ///
+    /// To send payloads above the default size, also raise [`RecvChannelsConfiguration::max_frame_size`](bevy_quinnet::shared::peer_connection::RecvChannelsConfiguration::max_frame_size) on the server.
+    /// Otherwise the server closes the connection when it receives a larger payload.
     fn client_configs_custom(&self, max_reliable_payload_size: usize) -> SendChannelsConfiguration;
 }
 impl ChannelsConfigurationExt for RepliconChannels {

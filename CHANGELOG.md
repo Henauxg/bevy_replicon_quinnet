@@ -1,5 +1,9 @@
 # Changelog
 
+## Version 0.23.0 (2026-12-22)
+
+- Breaking: update `bevy_quinnet` dependency from 0.23 to 0.24. See its [changelog](https://github.com/Henauxg/bevy_quinnet/blob/main/CHANGELOG.md) for the changes to the connection and endpoint configurations
+
 ## Version 0.22.1 (2026-12-12)
 
 - Update `bevy_quinnet` dependency from 0.23.0 to 0.23.1
